@@ -764,6 +764,9 @@ function openDatabase() {
 function tx(db, store2, mode) {
   return db.transaction(store2, mode).objectStore(store2);
 }
+function isIdbStore(s) {
+  return typeof IDBObjectStore !== "undefined" && s instanceof IDBObjectStore;
+}
 function requestToPromise(request) {
   return new Promise((resolve, reject) => {
     request.onsuccess = () => resolve(request.result);
@@ -787,7 +790,7 @@ var storage = {
     const value = await run(
       store2,
       "readonly",
-      (s) => typeof s.get === "function" ? requestToPromise(s.get(key)) : Promise.resolve(memoryStore(store2).get(key))
+      (s) => isIdbStore(s) ? requestToPromise(s.get(key)) : Promise.resolve(memoryStore(store2).get(key))
     );
     return value ?? null;
   },
@@ -795,7 +798,7 @@ var storage = {
     const value = await run(
       store2,
       "readonly",
-      (s) => typeof s.getAll === "function" ? requestToPromise(s.getAll()) : Promise.resolve([...memoryStore(store2).values()])
+      (s) => isIdbStore(s) ? requestToPromise(s.getAll()) : Promise.resolve([...memoryStore(store2).values()])
     );
     return Array.isArray(value) ? value : [];
   },
@@ -803,7 +806,7 @@ var storage = {
     await run(
       store2,
       "readwrite",
-      (s) => typeof s.put === "function" ? requestToPromise(s.put(value)) : Promise.resolve(memoryStore(store2).set(value.key ?? value.date, value))
+      (s) => isIdbStore(s) ? requestToPromise(s.put(value)) : Promise.resolve(memoryStore(store2).set(value.key ?? value.date, value))
     );
     return value;
   },
@@ -811,14 +814,14 @@ var storage = {
     await run(
       store2,
       "readwrite",
-      (s) => typeof s.delete === "function" ? requestToPromise(s.delete(key)) : Promise.resolve(memoryStore(store2).delete(key))
+      (s) => isIdbStore(s) ? requestToPromise(s.delete(key)) : Promise.resolve(memoryStore(store2).delete(key))
     );
   },
   async clear(store2) {
     await run(
       store2,
       "readwrite",
-      (s) => typeof s.clear === "function" ? requestToPromise(s.clear()) : Promise.resolve(memoryStore(store2).clear())
+      (s) => isIdbStore(s) ? requestToPromise(s.clear()) : Promise.resolve(memoryStore(store2).clear())
     );
   }
 };
@@ -843,11 +846,7 @@ var CITIES = [
   { id: "luxor", name: "\u0627\u0644\u0623\u0642\u0635\u0631", lat: 25.6872, lon: 32.6396, elevation: 0, timezone: "Africa/Cairo" },
   { id: "aswan", name: "\u0623\u0633\u0648\u0627\u0646", lat: 24.0889, lon: 32.8998, elevation: 0, timezone: "Africa/Cairo" }
 ];
-var ISTIGHFAR_PHRASES = [
-  "\u0623\u0633\u062A\u063A\u0641\u0631 \u0627\u0644\u0644\u0647 \u0648\u0623\u062A\u0648\u0628 \u0625\u0644\u064A\u0647",
-  "\u0623\u0633\u062A\u063A\u0641\u0631 \u0627\u0644\u0644\u0647 \u0627\u0644\u0639\u0638\u064A\u0645 \u0648\u0623\u062A\u0648\u0628 \u0625\u0644\u064A\u0647",
-  "\u0631\u0628\u0650\u0651 \u0627\u063A\u0641\u0631 \u0644\u064A \u0648\u062A\u0628 \u0639\u0644\u064A\u0651 \u0625\u0646\u0643 \u0623\u0646\u062A \u0627\u0644\u062A\u0648\u0627\u0628 \u0627\u0644\u0631\u062D\u064A\u0645"
-];
+var ISTIGHFAR_PHRASES = ["\u0623\u0633\u062A\u063A\u0641\u0631 \u0627\u0644\u0644\u0647 \u0648\u0623\u062A\u0648\u0628 \u0625\u0644\u064A\u0647", "\u0623\u0633\u062A\u063A\u0641\u0631 \u0627\u0644\u0644\u0647 \u0627\u0644\u0639\u0638\u064A\u0645 \u0648\u0623\u062A\u0648\u0628 \u0625\u0644\u064A\u0647", "\u0631\u0628\u0650\u0651 \u0627\u063A\u0641\u0631 \u0644\u064A \u0648\u062A\u0628 \u0639\u0644\u064A\u0651 \u0625\u0646\u0643 \u0623\u0646\u062A \u0627\u0644\u062A\u0648\u0627\u0628 \u0627\u0644\u0631\u062D\u064A\u0645"];
 var QURAN_GOALS = [
   { id: "page", label: "\u0635\u0641\u062D\u0629", pages: 1 },
   { id: "five", label: "5 \u0635\u0641\u062D\u0627\u062A", pages: 5 },
@@ -918,8 +917,10 @@ function defaultSettings() {
       quran: true,
       istighfar: false,
       charity: true,
-      pushEndpoint: "",
-      pushVapidPublicKey: ""
+      // Pre-filled so the user only has to press «اشترك». Both stay editable
+      // under «متقدم» in settings, and a different deployment can be pasted in.
+      pushEndpoint: "https://rafiq-push.aiagentcrm827.workers.dev",
+      pushVapidPublicKey: "BFl57ZjcY0A_-GPC7wrpFgVP4qNKD-GruMEae4GqadmigZa2y7gOZ09UXdF20X3qIQYUXifAbh5rJDyuuwVDoC8"
     }
   };
 }
@@ -1008,8 +1009,8 @@ function normalizeSettings(raw = {}) {
       quran: bool(not.quran, d.notifications.quran),
       istighfar: bool(not.istighfar, d.notifications.istighfar),
       charity: bool(not.charity, d.notifications.charity),
-      pushEndpoint: str(not.pushEndpoint, ""),
-      pushVapidPublicKey: str(not.pushVapidPublicKey, "")
+      pushEndpoint: str(not.pushEndpoint, d.notifications.pushEndpoint),
+      pushVapidPublicKey: str(not.pushVapidPublicKey, d.notifications.pushVapidPublicKey)
     }
   };
 }
@@ -1147,6 +1148,7 @@ var Store = class {
       error: null
     };
     this.listeners = /* @__PURE__ */ new Set();
+    this.writeChain = Promise.resolve();
   }
   subscribe(listener) {
     this.listeners.add(listener);
@@ -1188,21 +1190,38 @@ var Store = class {
     this.emit();
     return true;
   }
+  /**
+   * Writes run one at a time. Two settings edits fired in the same tick (typing
+   * in two fields, or a screen that saves twice) would otherwise both read the
+   * same snapshot and the second save would silently undo the first.
+   */
+  #queue(task) {
+    const run2 = this.writeChain.then(task, task);
+    this.writeChain = run2.then(
+      () => void 0,
+      () => void 0
+    );
+    return run2;
+  }
   async updateSettings(mutator) {
-    const current = this.state.settings;
-    const draft = typeof mutator === "function" ? mutator(structuredClone(current)) : { ...current, ...mutator };
-    const saved = await saveSettings(draft);
-    this.state = { ...this.state, settings: saved };
-    this.emit();
-    return saved;
+    return this.#queue(async () => {
+      const current = this.state.settings;
+      const draft = typeof mutator === "function" ? mutator(structuredClone(current)) : { ...current, ...mutator };
+      const saved = await saveSettings(draft);
+      this.state = { ...this.state, settings: saved };
+      this.emit();
+      return saved;
+    });
   }
   async updateDay(mutator) {
-    const draft = mutator({ ...this.state.day });
-    const saved = await saveDay(draft);
-    const days = this.state.days.filter((d) => d.date !== saved.date).concat(saved).sort((a, b) => a.date < b.date ? 1 : -1);
-    this.state = { ...this.state, day: saved, days };
-    this.emit();
-    return saved;
+    return this.#queue(async () => {
+      const draft = mutator({ ...this.state.day });
+      const saved = await saveDay(draft);
+      const days = this.state.days.filter((d) => d.date !== saved.date).concat(saved).sort((a, b) => a.date < b.date ? 1 : -1);
+      this.state = { ...this.state, day: saved, days };
+      this.emit();
+      return saved;
+    });
   }
   async refreshHistory() {
     const days = await listDays();
@@ -1692,6 +1711,22 @@ var ReminderEngine = class {
       );
     }
     return occurrences.sort((a, b) => a.at - b.at);
+  }
+  /** The next days of reminders, ready to upload to a push sender. */
+  buildPushSchedule(now = /* @__PURE__ */ new Date(), days = 7) {
+    const settings = this.getSettings();
+    const tz = settings.location.timezone;
+    const start = dateKey(now, tz);
+    const out = [];
+    for (let i = 0; i < days; i += 1) {
+      const dayKey = addDays(start, i);
+      const { times } = timesFor(settings, dayKey);
+      for (const occ of buildDayOccurrences({ dayKey, times, settings, timeZone: tz })) {
+        if (occ.at.getTime() <= now.getTime()) continue;
+        out.push({ key: occ.key, at: occ.at.toISOString(), title: occ.title, body: occ.body, tag: occ.tag, url: occ.url || "./" });
+      }
+    }
+    return out;
   }
   nextReminder(now = /* @__PURE__ */ new Date()) {
     return nextOccurrence(this.buildUpcoming(now), { now, firedKeys: this.fired });
@@ -4215,6 +4250,16 @@ function subscriptionToJSON(subscription) {
     keys: json.keys || {}
   };
 }
+async function uploadSchedule(endpointUrl, subscription, schedule) {
+  if (!endpointUrl) throw new Error("\u0645\u0641\u064A\u0634 \u0631\u0627\u0628\u0637 \u0633\u064A\u0631\u0641\u0631 \u0645\u062D\u0641\u0648\u0638 \u0641\u064A \u0627\u0644\u0625\u0639\u062F\u0627\u062F\u0627\u062A.");
+  const res = await fetch(`${endpointUrl.replace(/\/$/, "")}/subscribe`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ subscription: subscriptionToJSON(subscription), schedule })
+  });
+  if (!res.ok) throw new Error(`\u0627\u0644\u0633\u064A\u0631\u0641\u0631 \u0631\u062F ${res.status}`);
+  return res.json();
+}
 
 // src/storage/backup.js
 var BACKUP_FORMAT = "rafiq-backup";
@@ -4331,7 +4376,16 @@ function settingsScreen(ctx2) {
       const city = CITIES.find((c) => c.id === cityId);
       await store2.updateSettings((s) => ({
         ...s,
-        location: { ...s.location, mode: "city", cityId: city.id, label: `${city.name}\u060C \u0645\u0635\u0631`, lat: city.lat, lon: city.lon, elevation: city.elevation, timezone: city.timezone }
+        location: {
+          ...s.location,
+          mode: "city",
+          cityId: city.id,
+          label: `${city.name}\u060C \u0645\u0635\u0631`,
+          lat: city.lat,
+          lon: city.lon,
+          elevation: city.elevation,
+          timezone: city.timezone
+        }
       }));
       toast(`\u0627\u0644\u0645\u0648\u0642\u0639: ${city.name}`);
       ctx2.refresh();
@@ -4398,7 +4452,11 @@ function settingsScreen(ctx2) {
       cardHead("\u0627\u0644\u0645\u0648\u0642\u0639 \u0648\u0645\u0648\u0627\u0642\u064A\u062A \u0627\u0644\u0635\u0644\u0627\u0629", settings.location.label),
       field({ label: "\u0627\u0644\u0645\u062F\u064A\u0646\u0629", control: citySelect }),
       el("div", { style: { marginTop: "10px" } }, gpsButton),
-      el("p", { class: "xs muted", style: { marginTop: "8px" }, text: `\u0627\u0644\u0637\u0631\u064A\u0642\u0629: ${METHOD_LABEL} \xB7 \u0627\u0644\u0645\u0646\u0637\u0642\u0629 \u0627\u0644\u0632\u0645\u0646\u064A\u0629: ${settings.location.timezone} \xB7 \u062E\u0637 \u0627\u0644\u0637\u0648\u0644 ${settings.location.lon.toFixed(3)} / \u0627\u0644\u0639\u0631\u0636 ${settings.location.lat.toFixed(3)}` }),
+      el("p", {
+        class: "xs muted",
+        style: { marginTop: "8px" },
+        text: `\u0627\u0644\u0637\u0631\u064A\u0642\u0629: ${METHOD_LABEL} \xB7 \u0627\u0644\u0645\u0646\u0637\u0642\u0629 \u0627\u0644\u0632\u0645\u0646\u064A\u0629: ${settings.location.timezone} \xB7 \u062E\u0637 \u0627\u0644\u0637\u0648\u0644 ${settings.location.lon.toFixed(3)} / \u0627\u0644\u0639\u0631\u0636 ${settings.location.lat.toFixed(3)}`
+      }),
       el("p", { class: "section-title", text: "\u062A\u0639\u062F\u064A\u0644 \u064A\u062F\u0648\u064A \u0628\u0627\u0644\u062F\u0642\u0627\u064A\u0642 (\u0644\u0648 \u062C\u062F\u0648\u0644 \u0645\u0633\u062C\u062F\u0643 \u0628\u064A\u0641\u0631\u0642)" }),
       adjustGrid
     )
@@ -4514,43 +4572,41 @@ function settingsScreen(ctx2) {
   permissionCard.append(notifToggles);
   wrap.append(permissionCard);
   const pushInfo = pushSupport();
+  const advanced = el(
+    "details",
+    { class: "stack-2", style: { marginTop: "12px" } },
+    el("summary", { class: "small muted", text: "\u0645\u062A\u0642\u062F\u0645 \u2014 \u0625\u0639\u062F\u0627\u062F\u0627\u062A \u0627\u0644\u0633\u064A\u0631\u0641\u0631" })
+  );
   const pushCard = card(
-    cardHead("\u0625\u0634\u0639\u0627\u0631\u0627\u062A \u0641\u064A \u0627\u0644\u062E\u0644\u0641\u064A\u0629 (Push)", "\u0627\u062E\u062A\u064A\u0627\u0631\u064A \u2014 \u0645\u062D\u062A\u0627\u062C \u0646\u0634\u0631 \u0633\u064A\u0631\u0641\u0631 \u0645\u062C\u0627\u0646\u064A"),
+    cardHead("\u062A\u0630\u0643\u064A\u0631 \u0648\u0627\u0644\u062A\u0637\u0628\u064A\u0642 \u0645\u0642\u0641\u0648\u0644", "\u0625\u0634\u0639\u0627\u0631\u0627\u062A \u0641\u064A \u0627\u0644\u062E\u0644\u0641\u064A\u0629 (Push)"),
     el("p", {
       class: "small muted",
-      text: "\u0627\u0644\u0645\u062A\u0635\u0641\u062D \u0645\u0627\u0628\u064A\u0633\u0645\u062D\u0634 \u0644\u0623\u064A \u0635\u0641\u062D\u0629 \u0625\u0646\u0647\u0627 \u062A\u0635\u062D\u0651\u064A \u0646\u0641\u0633\u0647\u0627 \u0644\u0645\u0627 \u0627\u0644\u062A\u0637\u0628\u064A\u0642 \u0645\u0642\u0641\u0648\u0644. \u0627\u0644\u062D\u0644 \u0627\u0644\u0648\u062D\u064A\u062F Push: \u0627\u0644\u062A\u0637\u0628\u064A\u0642 \u064A\u0633\u062C\u0651\u0644 \u0627\u0634\u062A\u0631\u0627\u0643\u060C \u0648\u0633\u064A\u0631\u0641\u0631 (Cloudflare Workers \u0645\u062C\u0627\u0646\u064A) \u064A\u0628\u0639\u062A \u0627\u0644\u062A\u0630\u0643\u064A\u0631 \u0641\u064A \u0648\u0642\u062A\u0647. \u0627\u0644\u0643\u0648\u062F \u0648\u0627\u0644\u062E\u0637\u0648\u0627\u062A \u0641\u064A \u0645\u062C\u0644\u062F push/ \u2014 \u0648\u0645\u0634 \u0647\u0642\u0648\u0644 \u0625\u0646\u0647 \u0634\u063A\u0627\u0644 \u0642\u0628\u0644 \u0645\u0627 \u062A\u0646\u0634\u0631\u0647 \u0648\u062A\u062C\u0631\u0651\u0628\u0647."
+      text: "\u0627\u0644\u0645\u062A\u0635\u0641\u062D \u0645\u0627\u0628\u064A\u0633\u0645\u062D\u0634 \u0644\u0623\u064A \u0635\u0641\u062D\u0629 \u0625\u0646\u0647\u0627 \u062A\u0635\u062D\u0651\u064A \u0646\u0641\u0633\u0647\u0627 \u0644\u0645\u0627 \u0627\u0644\u062A\u0637\u0628\u064A\u0642 \u0645\u0642\u0641\u0648\u0644. \u0639\u0634\u0627\u0646 \u0643\u062F\u0647 \u0627\u0644\u062A\u0630\u0643\u064A\u0631 \u0628\u064A\u062A\u0628\u0639\u062A \u0645\u0646 \u0633\u064A\u0631\u0641\u0631 \u0645\u062C\u0627\u0646\u064A (Cloudflare Workers) \u0627\u0634\u062A\u0631\u0643\u062A \u0645\u0639\u0627\u0647 \u0645\u0631\u0629 \u0648\u0627\u062D\u062F\u0629: \u0627\u0636\u063A\u0637 \xAB\u0627\u0634\u062A\u0631\u0643\xBB \u0648\u0648\u0627\u0641\u0642 \u0639\u0644\u0649 \u0627\u0644\u0625\u0634\u0639\u0627\u0631\u0627\u062A\u060C \u0648\u062E\u0644\u0627\u0635."
     }),
-    el("p", { class: "xs muted", style: { marginTop: "8px" }, text: `\u062F\u0639\u0645 \u0627\u0644\u0645\u062A\u0635\u0641\u062D: ${pushInfo.supported ? "\u0645\u062A\u0627\u062D" : "\u063A\u064A\u0631 \u0645\u062A\u0627\u062D"} \xB7 \u0627\u062A\u0635\u0627\u0644 \u0622\u0645\u0646: ${pushInfo.secureContext ? "\u0646\u0639\u0645" : "\u0644\u0627 (\u0644\u0627\u0632\u0645 HTTPS)"}` }),
+    el("p", {
+      class: "xs muted",
+      style: { marginTop: "8px" },
+      text: `\u062F\u0639\u0645 \u0627\u0644\u0645\u062A\u0635\u0641\u062D: ${pushInfo.supported ? "\u0645\u062A\u0627\u062D" : "\u063A\u064A\u0631 \u0645\u062A\u0627\u062D"} \xB7 \u0627\u062A\u0635\u0627\u0644 \u0622\u0645\u0646: ${pushInfo.secureContext ? "\u0646\u0639\u0645" : "\u0644\u0627 (\u0644\u0627\u0632\u0645 HTTPS)"}`
+    }),
     el(
       "div",
       { class: "stack-2", style: { marginTop: "10px" } },
-      field({
-        label: "\u0645\u0641\u062A\u0627\u062D VAPID \u0627\u0644\u0639\u0627\u0645",
-        hint: "\u0645\u0646 \u0633\u064A\u0631\u0641\u0631\u0643 (npx web-push generate-vapid-keys)",
-        control: el("input", {
-          class: "input",
-          dir: "ltr",
-          placeholder: "BEl\u2026",
-          value: settings.notifications.pushVapidPublicKey,
-          onchange: async (e) => {
-            const key = e.target.value.trim();
-            await store2.updateSettings((s) => ({ ...s, notifications: { ...s.notifications, pushVapidPublicKey: key } }));
-            toast("\u0627\u062A\u062D\u0641\u0638 \u0627\u0644\u0645\u0641\u062A\u0627\u062D");
-          }
-        })
-      }),
+      advanced,
       el(
         "div",
         { class: "row" },
         el(
           "button",
           {
-            class: "btn grow",
+            class: "btn btn--primary grow",
             type: "button",
             onclick: async () => {
               try {
                 const sub = await subscribePush(store2.settings.notifications.pushVapidPublicKey);
-                toast(sub ? "\u062A\u0645 \u0627\u0644\u0627\u0634\u062A\u0631\u0627\u0643 \u0641\u064A Push" : "\u0645\u0634 \u0642\u0627\u062F\u0631 \u0623\u0634\u062A\u0631\u0643");
+                if (!sub) return toast("\u0645\u0634 \u0642\u0627\u062F\u0631 \u0623\u0634\u062A\u0631\u0643");
+                const schedule = engine2.buildPushSchedule(/* @__PURE__ */ new Date(), 7);
+                await uploadSchedule(store2.settings.notifications.pushEndpoint, sub, schedule);
+                toast(`\u062A\u0645 \u0627\u0644\u0627\u0634\u062A\u0631\u0627\u0643 \u0648\u0631\u0641\u0639 ${schedule.length} \u062A\u0630\u0643\u064A\u0631`);
                 ctx2.refresh();
               } catch (err) {
                 toast(err.message);
@@ -4574,10 +4630,48 @@ function settingsScreen(ctx2) {
       )
     )
   );
+  advanced.append(
+    field({
+      label: "\u0631\u0627\u0628\u0637 \u0633\u064A\u0631\u0641\u0631 \u0627\u0644\u0625\u0631\u0633\u0627\u0644",
+      hint: "\u0645\u062B\u0627\u0644: https://rafiq-push.<account>.workers.dev",
+      control: el("input", {
+        class: "input",
+        dir: "ltr",
+        placeholder: "https://\u2026",
+        value: settings.notifications.pushEndpoint,
+        onchange: async (e) => {
+          const endpoint = e.target.value.trim();
+          await store2.updateSettings((s) => ({ ...s, notifications: { ...s.notifications, pushEndpoint: endpoint } }));
+          toast("\u0627\u062A\u062D\u0641\u0638 \u0627\u0644\u0631\u0627\u0628\u0637");
+        }
+      })
+    }),
+    field({
+      label: "\u0645\u0641\u062A\u0627\u062D VAPID \u0627\u0644\u0639\u0627\u0645",
+      hint: "\u0645\u0646 \u0633\u064A\u0631\u0641\u0631\u0643 (npx web-push generate-vapid-keys)",
+      control: el("input", {
+        class: "input",
+        dir: "ltr",
+        placeholder: "BEl\u2026",
+        value: settings.notifications.pushVapidPublicKey,
+        onchange: async (e) => {
+          const key = e.target.value.trim();
+          await store2.updateSettings((s) => ({ ...s, notifications: { ...s.notifications, pushVapidPublicKey: key } }));
+          toast("\u0627\u062A\u062D\u0641\u0638 \u0627\u0644\u0645\u0641\u062A\u0627\u062D");
+        }
+      })
+    })
+  );
   currentSubscription().then((sub) => {
     if (sub) {
       const info = subscriptionToJSON(sub);
-      pushCard.append(el("p", { class: "xs muted", style: { marginTop: "8px", wordBreak: "break-all" }, text: `\u0627\u0634\u062A\u0631\u0627\u0643 \u062D\u0627\u0644\u064A: ${info.endpoint.slice(0, 48)}\u2026` }));
+      pushCard.append(
+        el("p", {
+          class: "xs muted",
+          style: { marginTop: "8px", wordBreak: "break-all" },
+          text: `\u0627\u0634\u062A\u0631\u0627\u0643 \u062D\u0627\u0644\u064A: ${info.endpoint.slice(0, 48)}\u2026`
+        })
+      );
     }
   }).catch(() => {
   });
@@ -4665,7 +4759,11 @@ function settingsScreen(ctx2) {
     card(
       cardHead("\u0639\u0646 \u0627\u0644\u062A\u0637\u0628\u064A\u0642"),
       el("p", { class: "small muted", text: `\u0631\u0641\u064A\u0642 ${APP_VERSION} \xB7 ${METHOD_LABEL}` }),
-      el("div", { class: "row", style: { marginTop: "10px" } }, el("button", { class: "btn grow", type: "button", onclick: () => navigate2("#/about") }, "\u0639\u0646 \u0631\u0641\u064A\u0642 \u0648\u0627\u0644\u0645\u0635\u0627\u062F\u0631"))
+      el(
+        "div",
+        { class: "row", style: { marginTop: "10px" } },
+        el("button", { class: "btn grow", type: "button", onclick: () => navigate2("#/about") }, "\u0639\u0646 \u0631\u0641\u064A\u0642 \u0648\u0627\u0644\u0645\u0635\u0627\u062F\u0631")
+      )
     )
   );
   return wrap;
@@ -4986,7 +5084,7 @@ function render(path) {
 var DIST_BUILD = true ? true : false;
 function registerServiceWorker() {
   if (!("serviceWorker" in navigator)) return;
-  const swUrl = DIST_BUILD ? "./sw.js" : new URL("../sw.js", import.meta.url);
+  const swUrl = DIST_BUILD ? "sw.js" : new URL("../sw.js", import.meta.url);
   const swScope = DIST_BUILD ? "./" : new URL("../", import.meta.url).pathname;
   const register = () => {
     navigator.serviceWorker.register(swUrl, { scope: swScope }).catch((err) => console.warn("[rafiq] service worker registration failed", err));
