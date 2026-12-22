@@ -11,7 +11,7 @@
  * open (src/notifications/engine.js); push is the only path that works with the
  * app closed, and it needs a server (push/README.md).
  */
-const VERSION = 'rafiq-dist-4ebc12ca';
+const VERSION = 'rafiq-dist-d532063a';
 const SHELL_CACHE = `${VERSION}-shell`;
 const RUNTIME_CACHE = `${VERSION}-runtime`;
 
