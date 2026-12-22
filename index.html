@@ -4983,10 +4983,13 @@ function render(path) {
   updateTabs(path);
   window.scrollTo({ top: 0 });
 }
+var DIST_BUILD = true ? true : false;
 function registerServiceWorker() {
   if (!("serviceWorker" in navigator)) return;
+  const swUrl = DIST_BUILD ? "sw.js" : new URL("../sw.js", import.meta.url);
+  const swScope = DIST_BUILD ? "./" : new URL("../", import.meta.url).pathname;
   const register = () => {
-    navigator.serviceWorker.register(new URL("../sw.js", import.meta.url), { scope: new URL("../", import.meta.url).pathname }).catch((err) => console.warn("[rafiq] service worker registration failed", err));
+    navigator.serviceWorker.register(swUrl, { scope: swScope }).catch((err) => console.warn("[rafiq] service worker registration failed", err));
   };
   if (document.readyState === "complete") register();
   else window.addEventListener("load", register, { once: true });
